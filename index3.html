@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nina Hana | Santuario Digital</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Inter:wght@300;400&display=swap');
+
+        :root {
+            --accent-lavender: #d8b4fe;
+            --accent-cyan: #22d3ee;
+            --accent-pink: #f472b6;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            color: white;
+            font-family: 'Inter', sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2rem;
+            z-index: 10;
+        }
+
+        .hero-text {
+            font-family: 'Syncopate', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 0.5rem;
+        }
+
+        .status-badge {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1rem;
+        }
+
+        #artifact-label {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 5px 10px;
+            font-size: 10px;
+            letter-spacing: 2px;
+            border-left: 2px solid var(--accent-cyan);
+            display: none;
+            z-index: 100;
+        }
+
+        /* Ocultar el elemento de video original del DOM */
+        #video-source {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Elemento de video oculto para alimentar la VideoTexture -->
+    <video id="video-source" loop crossorigin="anonymous" playsinline muted>
+        <source src="video_cancion_jacaranda.mp4" type="video/mp4">
+    </video>
+
+    <div id="artifact-label">ARTEFACTO DETECTADO</div>
+
+    <div class="ui-overlay">
+        <div class="flex justify-between items-start pointer-events-auto">
+            <div class="hero-text text-2xl font-bold">NINA HANA</div>
+            <div class="status-badge">
+                <span id="mode-icon">●</span> <span id="mode-name">Escaneando Biomas</span>
+            </div>
+        </div>
+
+        <div class="flex flex-col gap-4 max-w-md pointer-events-auto">
+            <h1 class="hero-text text-4xl leading-tight">SANTUARIO <br><span id="mode-accent"
+                    class="text-purple-400">JACARANDA</span></h1>
+            <p class="text-sm opacity-60 leading-relaxed font-light">
+                Los artefactos han sido vinculados. La <b>Portada</b> y el <b>Visualizer</b> ahora respiran a través del
+                código.
+                Interactúa para activar el audio.
+            </p>
+            <div class="flex gap-4 mt-4">
+                <button id="activate-video"
+                    class="border border-white px-6 py-2 hover:bg-white hover:text-black transition-all text-xs uppercase tracking-widest">
+                    Activar Glitch Visual
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, petalSystem, coverMesh, videoMesh;
+        let isNight = false;
+        const PARTICLE_COUNT = 2000;
+        const clock = new THREE.Clock();
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 8;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.body.appendChild(renderer.domElement);
+
+            const hour = new Date().getHours();
+            isNight = hour >= 19 || hour <= 6;
+            updateUI(isNight);
+
+            createParticles();
+            createArtifacts();
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const pointLight = new THREE.PointLight(isNight ? 0x22d3ee : 0xd8b4fe, 2);
+            pointLight.position.set(5, 5, 5);
+            scene.add(pointLight);
+
+            window.addEventListener('resize', onWindowResize, false);
+            window.addEventListener('mousemove', onMouseMove, false);
+            window.addEventListener('wheel', onScroll, false);
+
+            // Listener para activar video (los navegadores bloquean autoplay con audio)
+            document.getElementById('activate-video').addEventListener('click', function () {
+                const video = document.getElementById('video-source');
+                video.play();
+                this.innerText = "SINCRO COMPLETA";
+                this.style.borderColor = "#22d3ee";
+            });
+
+            animate();
+        }
+
+        function updateUI(night) {
+            const modeName = document.getElementById('mode-name');
+            const modeIcon = document.getElementById('mode-icon');
+            const modeAccent = document.getElementById('mode-accent');
+
+            if (night) {
+                modeName.innerText = "Modo: Glitch Nocturno";
+                modeIcon.style.color = "#22d3ee";
+                modeAccent.innerText = "BINARY NIGHT";
+                modeAccent.className = "text-cyan-400";
+                scene.background = new THREE.Color(0x020617);
+            } else {
+                modeName.innerText = "Modo: Lavanda Zen";
+                modeIcon.style.color = "#d8b4fe";
+                modeAccent.innerText = "JACARANDA";
+                modeAccent.className = "text-purple-400";
+                scene.background = new THREE.Color(0x0a0a0a);
+            }
+        }
+
+        function createParticles() {
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(PARTICLE_COUNT * 3);
+            const velocities = new Float32Array(PARTICLE_COUNT * 3);
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 30;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 30;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+
+                velocities[i * 3] = (Math.random() - 0.5) * 0.01;
+                velocities[i * 3 + 1] = -Math.random() * 0.03;
+                velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.01;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('velocity', new THREE.BufferAttribute(velocities, 3));
+
+            const material = new THREE.PointsMaterial({
+                color: isNight ? 0x22d3ee : 0xd8b4fe,
+                size: 0.08,
+                transparent: true,
+                opacity: 0.4,
+                blending: THREE.AdditiveBlending,
+            });
+
+            petalSystem = new THREE.Points(geometry, material);
+            scene.add(petalSystem);
+        }
+
+        function createArtifacts() {
+            const loader = new THREE.TextureLoader();
+
+            // Artefacto 1: Portada (Carga de textura real)
+            const coverGeo = new THREE.PlaneGeometry(3, 3);
+            // Intentamos cargar la portada
+            const coverTexture = loader.load('portada_de_sencillo_jacaranda.png',
+                undefined,
+                undefined,
+                () => console.log("Error cargando textura")
+            );
+
+            const coverMat = new THREE.MeshPhongMaterial({
+                map: coverTexture,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9,
+                shininess: 100
+            });
+            // activar este bloque si decido mostrar la portada
+            coverMesh = new THREE.Mesh(coverGeo, coverMat);
+            //coverMesh.position.set(-2.5, 0, 2);
+            //coverMesh.name = "PORTADA_JACARANDA";
+            //scene.add(coverMesh);
+
+            // Artefacto 2: Video (Carga de VideoTexture)
+            const videoElement = document.getElementById('video-source');
+            const videoTexture = new THREE.VideoTexture(videoElement);
+
+            const videoGeo = new THREE.BoxGeometry(2.5, 2.5, 2.5);
+            const videoMat = new THREE.MeshBasicMaterial({
+                map: videoTexture,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            videoMesh = new THREE.Mesh(videoGeo, videoMat);
+            videoMesh.position.set(3, 1.5, -5);
+            videoMesh.name = "VISUALIZER_CORE";
+            scene.add(videoMesh);
+        }
+
+        function onScroll(event) {
+            const delta = event.deltaY * 0.005;
+            camera.position.z -= delta;
+            if (camera.position.z < -10) camera.position.z = 15;
+            if (camera.position.z > 15) camera.position.z = -10;
+        }
+
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            camera.rotation.y = -mouse.x * 0.05;
+            camera.rotation.x = -mouse.y * 0.05;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects([coverMesh, videoMesh]);
+            const label = document.getElementById('artifact-label');
+
+            if (intersects.length > 0) {
+                label.style.display = 'block';
+                label.style.left = event.clientX + 15 + 'px';
+                label.style.top = event.clientY + 'px';
+                label.innerText = intersects[0].object.name;
+            } else {
+                label.style.display = 'none';
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            const positions = petalSystem.geometry.attributes.position.array;
+            const velocities = petalSystem.geometry.attributes.velocity.array;
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                positions[i * 3] += velocities[i * 3] + Math.sin(time + i) * 0.005;
+                positions[i * 3 + 1] += velocities[i * 3 + 1];
+                positions[i * 3 + 2] += velocities[i * 3 + 2];
+                if (positions[i * 3 + 1] < -15) positions[i * 3 + 1] = 15;
+            }
+            petalSystem.geometry.attributes.position.needsUpdate = true;
+
+            // Animación de Artefactos
+            coverMesh.rotation.y = Math.sin(time * 0.5) * 0.2;
+            videoMesh.rotation.x += 0.005;
+            videoMesh.rotation.y += 0.008;
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+
+</html>

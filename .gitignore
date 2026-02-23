@@ -1,0 +1,10 @@
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Respaldos o versiones antiguas (opcional, házmelo saber si quieres conservarlos)
+# index1.html
+# index3.html
+
+# Archivos de configuración de herramientas (si hubiera)
+.gemini/
